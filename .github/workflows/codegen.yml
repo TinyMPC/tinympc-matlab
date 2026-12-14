@@ -1,0 +1,42 @@
+name: Generated solver
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: matlab-actions/setup-matlab@aa8bbc7b76daa63c5d456d1430cbd6cb5b626ab4 # v2
+        with:
+          release: R2025b
+      - name: Build the MEX extension
+        run: |
+          matlab_root="$(dirname "$(dirname "$(readlink -f "$(command -v matlab)")")")"
+          cmake -S . -B build -DMatlab_ROOT_DIR="$matlab_root" -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --target tinympc_matlab --parallel 2
+      - name: Run MATLAB tests and generate the reference trajectory
+        uses: matlab-actions/run-command@37b454c384483087929a3d652be474ba585a9659 # v2
+        with:
+          command: >-
+            run('tests/test_cache.m');
+            run('tests/test_settings.m');
+            run('tests/test_cartpole_codegen.m');
+            run('tests/test_quadrotor_codegen.m');
+            run('tests/test_codegen_roundtrip.m');
+      - name: Compile and run standalone C++ against MATLAB results
+        run: |
+          cmake -S tests -B build/check -DGENERATED_DIR="$PWD/build/generated project" -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/check --parallel 2
+          ctest --test-dir build/check --output-on-failure --no-tests=error

@@ -18,7 +18,8 @@ u_max = 0.5;
 
 try
     prob = TinyMPC();
-    prob.setup(A, B, Q, R, N, 'u_min', u_min, 'u_max', u_max, 'rho', 1.0);
+    prob.setup(A, B, Q, R, N, 'rho', 1.0);
+    prob.set_bound_constraints(-Inf, Inf, u_min, u_max);
     outdir = 'out';
     if ~exist(outdir, 'dir'), mkdir(outdir); end
     prob.codegen(outdir);

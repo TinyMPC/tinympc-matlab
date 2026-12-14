@@ -159,6 +159,7 @@ classdef TinyMPC < handle
         function codegen(obj, output_dir)
             % Generate standalone C++ code
             obj.check_setup();
+            if ~isfolder(output_dir), mkdir(output_dir); end
             status = tinympc_matlab('codegen', output_dir, false);
             if status ~= 0
                 error('TinyMPC:CodegenFailed', 'Code generation failed with status: %d', status);
@@ -173,6 +174,7 @@ classdef TinyMPC < handle
             obj.validate_sensitivity_matrices(dK, dP, dC1, dC2);
             obj.set_sensitivity_matrices(dK, dP, dC1, dC2);
             
+            if ~isfolder(output_dir), mkdir(output_dir); end
             status = tinympc_matlab('codegen_with_sensitivity', output_dir, dK, dP, dC1, dC2, false);
             if status ~= 0
                 error('TinyMPC:CodegenWithSensitivityFailed', 'Code generation with sensitivity failed with status: %d', status);
@@ -413,24 +415,21 @@ classdef TinyMPC < handle
         end
         
         function copy_build_artifacts(~, output_dir)
-            % Copy additional build artifacts
-            try
-                class_path = mfilename('fullpath');
-                [class_dir, ~, ~] = fileparts(class_path);
-                codegen_src_path = fullfile(class_dir, 'codegen_src');
-                
-                if exist(codegen_src_path, 'dir')
-                    copyfile(codegen_src_path, output_dir);
-                    fprintf('Copied all contents from codegen_src to output directory\n');
-                end
-                
-                build_path = fullfile(output_dir, 'build');
-                if ~exist(build_path, 'dir')
-                    mkdir(build_path);
-                end
-            catch ME
-                warning('TinyMPC:CopyArtifactsError', 'Error copying build artifacts: %s', ME.message);
+            % Merge the pinned runtime with the generated tiny_data.hpp.
+            class_dir = fileparts(mfilename('fullpath'));
+            core = fullfile(fileparts(class_dir), 'tinympc', 'TinyMPC');
+            src = fullfile(core, 'src', 'tinympc');
+            runtime = fullfile(output_dir, 'tinympc');
+            copyfile(fullfile(src, '*.hpp'), runtime);
+            for name = {'admm.cpp', 'tiny_api.cpp', 'rho_benchmark.cpp'}
+                copyfile(fullfile(src, name{1}), runtime);
             end
+            inc = fullfile(output_dir, 'include', 'Eigen');
+            if ~isfolder(inc), mkdir(inc); end
+            copyfile(fullfile(core, 'include', 'Eigen', '*'), inc);
+            copyfile(fullfile(class_dir, 'codegen_src', 'CMakeLists.txt'), output_dir);
+            build_path = fullfile(output_dir, 'build');
+            if ~isfolder(build_path), mkdir(build_path); end
         end
     end
 end

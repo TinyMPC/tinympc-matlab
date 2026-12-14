@@ -44,7 +44,8 @@ rho_value = 5.0;
 
 try
     prob = TinyMPC();
-    prob.setup(Adyn, Bdyn, Q, R, N, 'u_min', u_min, 'u_max', u_max, 'rho', rho_value);
+    prob.setup(Adyn, Bdyn, Q, R, N, 'rho', rho_value);
+    prob.set_bound_constraints(-Inf, Inf, u_min, u_max);
     outdir = 'out';
     if ~exist(outdir, 'dir'), mkdir(outdir); end
     prob.codegen(outdir);

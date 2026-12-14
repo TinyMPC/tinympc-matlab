@@ -100,6 +100,16 @@ solver.set_bound_constraints([], [], u_min, u_max);
 solver.codegen('out');
 ```
 
+The generated folder contains the same solver sources and Eigen headers used by the wrapper. Keep the folder together when moving it. Build and run the standalone example with CMake 3.15+ and a C++17 compiler.
+
+```bash
+cmake -S out -B out/build -DCMAKE_BUILD_TYPE=Release
+cmake --build out/build
+./out/build/tiny_codegen_example
+```
+
+The example starts with zero initial state and references. Set these inputs again in your application before solving. When upgrading from an earlier version, generate into a fresh folder and compare the control trajectory before deployment. The corrected rho weighting can change the result.
+
 ### Adaptive Rho Workflow
 
 ```matlab

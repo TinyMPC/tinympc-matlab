@@ -142,8 +142,7 @@ classdef TinyMPC < handle
             % Solve the MPC problem
             % Returns status code: 0 = success
             obj.check_setup();
-            tinympc_matlab('solve', false);
-            status = 0; % Always return 0 for success (matches Julia API)
+            status = tinympc_matlab('solve', false);
         end
         
         function solution = get_solution(obj)

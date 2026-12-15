@@ -76,7 +76,10 @@ solver.set_x_ref(zeros(4, N));      % State reference trajectory
 solver.set_u_ref(zeros(1, N-1));    % Control reference trajectory
 
 % Solve and get solution
-status = solver.solve();  % Returns status code (0 = success)
+status = solver.solve();
+if status ~= 0
+    error('TinyMPC failed to converge (status %d).', status);
+end
 solution = solver.get_solution();  % Get actual solution
 
 % Access solution

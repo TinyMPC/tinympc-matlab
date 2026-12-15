@@ -227,8 +227,7 @@ void solve_mpc(int nlhs, mxArray* plhs[], int nrhs, const mxArray* prhs[]) {
         mexPrintf("Solve completed with status: %d\n", status);
     }
     
-    // Return status (always 0 in Python bindings)
-    plhs[0] = mxCreateDoubleScalar(0);
+    plhs[0] = mxCreateDoubleScalar(status);
 }
 
 // Get solution

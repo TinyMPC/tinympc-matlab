@@ -32,6 +32,7 @@ jobs:
           command: >-
             run('tests/test_cache.m');
             run('tests/test_settings.m');
+            run('tests/test_solve_status.m');
             run('tests/test_cartpole_codegen.m');
             run('tests/test_quadrotor_codegen.m');
             run('tests/test_codegen_roundtrip.m');

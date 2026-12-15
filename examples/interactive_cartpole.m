@@ -69,6 +69,7 @@ for k = 1:Nsim
     
     % 2. Solve MPC problem
     status = prob.solve();
+    assert(status == 0, 'Cartpole solve did not converge at step %d.', k);
     solution = prob.get_solution();
     
     % 3. Get control input

@@ -34,9 +34,10 @@ classdef TinyMPC < handle
             obj.settings.en_state_linear = false;
             obj.settings.en_input_linear = false;
             obj.settings.adaptive_rho = false;
-            obj.settings.adaptive_rho_min = 0.1;
-            obj.settings.adaptive_rho_max = 10.0;
+            obj.settings.adaptive_rho_min = 0;
+            obj.settings.adaptive_rho_max = 0;
             obj.settings.adaptive_rho_enable_clipping = true;
+            obj.settings.adaptive_rho_recache = false;
         end
         
         function setup(obj, A, B, Q, R, N, varargin)
@@ -58,8 +59,8 @@ classdef TinyMPC < handle
             opts = obj.parse_options(struct('rho', 1.0, 'fdyn', [], 'verbose', false, ...
                 'abs_pri_tol', 1e-4, 'abs_dua_tol', 1e-4, 'max_iter', 100, ...
                 'check_termination', 1, 'en_state_bound', false, 'en_input_bound', false, ...
-                'adaptive_rho', false, 'adaptive_rho_min', 0.1, 'adaptive_rho_max', 10.0, ...
-                'adaptive_rho_enable_clipping', true), varargin{:});
+                'adaptive_rho', false, 'adaptive_rho_min', 0, 'adaptive_rho_max', 0, ...
+                'adaptive_rho_enable_clipping', true, 'adaptive_rho_recache', false), varargin{:});
             
             obj.rho = opts.rho;
             
@@ -75,6 +76,7 @@ classdef TinyMPC < handle
             obj.settings.adaptive_rho_min = opts.adaptive_rho_min;
             obj.settings.adaptive_rho_max = opts.adaptive_rho_max;
             obj.settings.adaptive_rho_enable_clipping = opts.adaptive_rho_enable_clipping;
+            obj.settings.adaptive_rho_recache = opts.adaptive_rho_recache;
             
             % Handle fdyn default
             if isempty(opts.fdyn)
@@ -91,12 +93,8 @@ classdef TinyMPC < handle
                 obj.is_setup = true;
                 
                 % Push settings to C++ layer (including adaptive_rho settings)
-                tinympc_matlab('update_settings', obj.settings.abs_pri_tol, obj.settings.abs_dua_tol, ...
-                    obj.settings.max_iter, obj.settings.check_termination, obj.settings.en_state_bound, ...
-                    obj.settings.en_input_bound, obj.settings.en_state_soc, obj.settings.en_input_soc, ...
-                    obj.settings.en_state_linear, obj.settings.en_input_linear, obj.settings.adaptive_rho, ...
-                    obj.settings.adaptive_rho_min, obj.settings.adaptive_rho_max, obj.settings.adaptive_rho_enable_clipping, false);
-                
+                obj.update_settings();
+
                 if opts.verbose, fprintf('TinyMPC solver setup successful (nx=%d, nu=%d, N=%d)\n', obj.nx, obj.nu, obj.N); end
             else
                 error('TinyMPC:SetupFailed', 'Setup failed with status %d', status);
@@ -135,15 +133,15 @@ classdef TinyMPC < handle
                 obj.settings.max_iter, obj.settings.check_termination, obj.settings.en_state_bound, ...
                 obj.settings.en_input_bound, obj.settings.en_state_soc, obj.settings.en_input_soc, ...
                 obj.settings.en_state_linear, obj.settings.en_input_linear, obj.settings.adaptive_rho, ...
-                obj.settings.adaptive_rho_min, obj.settings.adaptive_rho_max, obj.settings.adaptive_rho_enable_clipping, false);
+                obj.settings.adaptive_rho_min, obj.settings.adaptive_rho_max, obj.settings.adaptive_rho_enable_clipping, ...
+                false, obj.settings.adaptive_rho_recache);
         end
         
         function status = solve(obj)
             % Solve the MPC problem
             % Returns status code: 0 = success
             obj.check_setup();
-            tinympc_matlab('solve', false);
-            status = 0; % Always return 0 for success (matches Julia API)
+            status = tinympc_matlab('solve', false);
         end
         
         function solution = get_solution(obj)
@@ -159,6 +157,7 @@ classdef TinyMPC < handle
         function codegen(obj, output_dir)
             % Generate standalone C++ code
             obj.check_setup();
+            if ~isfolder(output_dir), mkdir(output_dir); end
             status = tinympc_matlab('codegen', output_dir, false);
             if status ~= 0
                 error('TinyMPC:CodegenFailed', 'Code generation failed with status: %d', status);
@@ -173,6 +172,7 @@ classdef TinyMPC < handle
             obj.validate_sensitivity_matrices(dK, dP, dC1, dC2);
             obj.set_sensitivity_matrices(dK, dP, dC1, dC2);
             
+            if ~isfolder(output_dir), mkdir(output_dir); end
             status = tinympc_matlab('codegen_with_sensitivity', output_dir, dK, dP, dC1, dC2, false);
             if status ~= 0
                 error('TinyMPC:CodegenWithSensitivityFailed', 'Code generation with sensitivity failed with status: %d', status);
@@ -413,24 +413,21 @@ classdef TinyMPC < handle
         end
         
         function copy_build_artifacts(~, output_dir)
-            % Copy additional build artifacts
-            try
-                class_path = mfilename('fullpath');
-                [class_dir, ~, ~] = fileparts(class_path);
-                codegen_src_path = fullfile(class_dir, 'codegen_src');
-                
-                if exist(codegen_src_path, 'dir')
-                    copyfile(codegen_src_path, output_dir);
-                    fprintf('Copied all contents from codegen_src to output directory\n');
-                end
-                
-                build_path = fullfile(output_dir, 'build');
-                if ~exist(build_path, 'dir')
-                    mkdir(build_path);
-                end
-            catch ME
-                warning('TinyMPC:CopyArtifactsError', 'Error copying build artifacts: %s', ME.message);
+            % Merge the pinned runtime with the generated tiny_data.hpp.
+            class_dir = fileparts(mfilename('fullpath'));
+            core = fullfile(fileparts(class_dir), 'tinympc', 'TinyMPC');
+            src = fullfile(core, 'src', 'tinympc');
+            runtime = fullfile(output_dir, 'tinympc');
+            copyfile(fullfile(src, '*.hpp'), runtime);
+            for name = {'admm.cpp', 'tiny_api.cpp', 'rho_benchmark.cpp'}
+                copyfile(fullfile(src, name{1}), runtime);
             end
+            inc = fullfile(output_dir, 'include', 'Eigen');
+            if ~isfolder(inc), mkdir(inc); end
+            copyfile(fullfile(core, 'include', 'Eigen', '*'), inc);
+            copyfile(fullfile(class_dir, 'codegen_src', 'CMakeLists.txt'), output_dir);
+            build_path = fullfile(output_dir, 'build');
+            if ~isfolder(build_path), mkdir(build_path); end
         end
     end
 end

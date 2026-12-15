@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.15)
+project(test_codegen LANGUAGES CXX)
+enable_testing()
+add_subdirectory("${GENERATED_DIR}" generated)
+add_executable(check_codegen check_codegen.cpp)
+target_link_libraries(check_codegen PRIVATE tinympcstatic)
+add_test(NAME example COMMAND tiny_codegen_example)
+add_test(NAME trajectories COMMAND check_codegen "${GENERATED_DIR}/expected.txt")

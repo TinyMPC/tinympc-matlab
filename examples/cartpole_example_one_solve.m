@@ -29,6 +29,7 @@ solver.setup(A, B, Q, R, N, 'rho', 1.0);
 x0 = [0.5; 0; 0; 0];
 solver.set_x0(x0);
 status = solver.solve();
+assert(status == 0, 'Cartpole solve did not converge.');
 solution = solver.get_solution();
 
 % Display solution

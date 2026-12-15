@@ -37,6 +37,9 @@ jobs:
             run('tests/test_cartpole_codegen.m');
             run('tests/test_quadrotor_codegen.m');
             run('tests/test_codegen_roundtrip.m');
+            set(groot, 'defaultFigureVisible', 'off');
+            run('examples/cartpole_example_mpc_reference_constrained.m');
+            run('examples/rocket_landing_constraints.m');
       - name: Compile and run standalone C++ against MATLAB results
         run: |
           cmake -S tests -B build/check -DGENERATED_DIR="$PWD/build/generated project" -DCMAKE_BUILD_TYPE=Release

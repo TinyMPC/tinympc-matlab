@@ -36,6 +36,7 @@ us = zeros(Nsim-N, 1);
 for i = 1:(Nsim-N)
     solver.set_x0(x0);
     status = solver.solve();
+    assert(status == 0, 'Cartpole solve did not converge at step %d.', i);
     solution = solver.get_solution();
     u = solution.controls(:,1);
     x0 = A * x0 + B * u;

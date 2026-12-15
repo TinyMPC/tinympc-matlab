@@ -49,83 +49,56 @@ qcu = [3];     % dimensions for input cones
 % Setup solver
 solver = TinyMPC();
 solver.setup(A, B, Q, R, NHORIZON, 'rho', 1.0, 'fdyn', fdyn, ...
-             'max_iter', 100, 'abs_pri_tol', 2e-3, 'verbose', true);
+             'max_iter', 100, 'abs_pri_tol', 1e-5, 'abs_dua_tol', 1e-5);
 
 solver.set_bound_constraints(x_min, x_max, u_min, u_max);
 
 % Set cone constraints 
 solver.set_cone_constraints(Acx, qcx, cx, Acu, qcu, cu);
 
-% Initial and goal states 
-xinit = [4.0; 2.0; 20.0; -3.0; 2.0; -4.5];
-xgoal = [0.0; 0.0; 0.0; 0.0; 0.0; 0.0];
-xinit_scaled = xinit * 1.1;
+% A quadratic descent reaches the ground with zero speed. Pad the endpoint
+% so the last prediction horizon can look past the end of the simulation.
+steps = 200;
+dt = A(1,4);
+remaining = max(1 - (0:steps+NHORIZON-1) / steps, 0);
+start = [4; 2; 22];
+position = start * (remaining.^2);
+velocity = -2 * start * remaining / (steps * dt);
+x_ref = [position; velocity];
+u_ref = (diff(velocity, 1, 2) - fdyn(4:6)) / B(4,1);
 
-% Initial reference trajectory 
-x_ref = zeros(NSTATES, NHORIZON);
-u_ref = zeros(NINPUTS, NHORIZON-1);
+xinit = x_ref(:,1);
+xinit(1:2) = xinit(1:2) + [0.4; 0.2];  % Start off the reference to exercise feedback.
+xgoal = zeros(NSTATES, 1);
+x_current = xinit;
+trajectory = zeros(NSTATES, steps);
+controls = zeros(NINPUTS, steps);
+tol = 1e-5;
 
-NTOTAL = 100;  
-x_current = xinit_scaled;  
-
-% Set initial reference 
-for i = 1:NHORIZON
-    x_ref(:, i) = xinit + (xgoal - xinit) * (i-1) / (NTOTAL - 1);  
-end
-u_ref(3, :) = 10.0;  % Hover thrust
-
-solver.set_x_ref(x_ref);
-solver.set_u_ref(u_ref);
-
-% Store trajectory for plotting
-trajectory = [];
-controls = [];
-constraint_violations = [];
-
-fprintf('Starting rocket landing simulation...\n');
-for k = 1:(NTOTAL - NHORIZON)
-    % Calculate tracking error 
-    tracking_error = norm(x_current - x_ref(:, 2));  % MATLAB is 1-indexed
-    fprintf('tracking error: %.5f\n', tracking_error);
-    
-    % 1. Update measurement (set current state)
+for k = 1:steps
     solver.set_x0(x_current);
-    
-    % 2. Update reference trajectory 
-    for i = 1:NHORIZON
-        x_ref(:, i) = xinit + (xgoal - xinit) * (i + k - 2) / (NTOTAL - 1);
-        if i <= NHORIZON - 1
-            u_ref(3, i) = 10.0;  % uref stays constant
-        end
-    end
-    
-    solver.set_x_ref(x_ref);
-    solver.set_u_ref(u_ref);
-    
-    % 3. Solve MPC problem
-    solver.solve();
+    solver.set_x_ref(x_ref(:,k:k+NHORIZON-1));
+    solver.set_u_ref(u_ref(:,k:k+NHORIZON-2));
+    assert(solver.solve() == 0, 'Solver did not converge at step %d.', k);
     solution = solver.get_solution();
-    
-    % 4. Simulate forward (apply first control)
-    u_opt = solution.controls(:, 1);
-    x_current = A * x_current + B * u_opt + fdyn;
-    
-    % Store data for plotting
-    trajectory = [trajectory, x_current];
-    controls = [controls, u_opt];
-    
-    % Check constraint violations
-    altitude_violation = x_current(3) < 0;  % Ground constraint
-    thrust_violation = norm(u_opt(1:2)) > 0.25 * abs(u_opt(3));  % Cone constraint
-    constraint_violations = [constraint_violations, (altitude_violation || thrust_violation)];
+    u = solution.controls(:,1);
+    x_current = A * x_current + B * u + fdyn;
+    trajectory(:,k) = x_current;
+    controls(:,k) = u;
+
+    % Check the simulated state and applied control, including both cones.
+    feasible = all(u >= u_min - tol & u <= u_max + tol) && ...
+        all(x_current >= x_min - tol & x_current <= x_max + tol) && ...
+        norm(u(1:2)) <= cu(1) * u(3) + tol && ...
+        norm(x_current(1:2)) <= cx(1) * x_current(3) + tol && ...
+        x_current(3) >= -tol;
+    assert(feasible, 'Constraint violation at step %d.', k);
 end
 
-fprintf('\nSimulation completed!\n');
-fprintf('Initial state was: [%.2f, %.2f, %.2f, %.2f, %.2f, %.2f]\n', xinit_scaled');
-fprintf('Final position: [%.2f, %.2f, %.2f]\n', x_current(1:3)');
-fprintf('Final velocity: [%.2f, %.2f, %.2f]\n', x_current(4:6)');
-fprintf('Distance to goal: %.3f m\n', norm(x_current(1:3)));
-fprintf('Constraint violations: %d/%d\n', sum(constraint_violations), length(constraint_violations));
+distance = norm(x_current(1:3));
+speed = norm(x_current(4:6));
+fprintf('Final distance %.6f m, speed %.6f m/s\n', distance, speed);
+assert(distance <= 1e-3 && speed <= 1e-3, 'Simulation ended before reaching the goal.');
 
 % Plotting
 figure('Position', [100, 100, 1200, 900]);
@@ -134,7 +107,7 @@ sgtitle('Rocket Landing with Constraints', 'FontSize', 16);
 % 2D trajectory (X-Y view)
 subplot(2, 2, 1);
 plot(trajectory(1, :), trajectory(2, :), 'b-', 'LineWidth', 2); hold on;
-scatter(xinit_scaled(1), xinit_scaled(2), 100, 'red', 'filled');
+scatter(xinit(1), xinit(2), 100, 'red', 'filled');
 scatter(xgoal(1), xgoal(2), 100, 'green', 'filled');
 xlabel('X (m)'); ylabel('Y (m)');
 legend('Trajectory', 'Start', 'Goal', 'Location', 'best');

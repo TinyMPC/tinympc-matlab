@@ -6,6 +6,8 @@ Use [TinyMPC](https://tinympc.org/) to solve model predictive control problems i
 
 Use MATLAB R2024b or newer, a C++17 compiler and CMake 3.20 or newer on macOS or Linux. Use a compiler and CMake installation that target the same architecture as MATLAB. Run `matlabroot` in MATLAB. Before running the commands below, set `MATLAB_ROOT` in your shell to the directory it prints, for example `export MATLAB_ROOT="/Applications/MATLAB_R2026a.app"`.
 
+On Ubuntu 24.04 with MATLAB R2025b, install GCC 12 and run `export CC=gcc-12 CXX=g++-12` before the first CMake configuration. This avoids a `GLIBCXX_3.4.32` load error with the default compiler. If you already configured CMake with another compiler, start with a fresh build directory. For other releases, check [MathWorks’ supported compilers](https://www.mathworks.com/support/requirements/previous-releases.html).
+
 ```bash
 git clone --recurse-submodules https://github.com/TinyMPC/tinympc-matlab.git
 cd tinympc-matlab

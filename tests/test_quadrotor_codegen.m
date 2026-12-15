@@ -42,35 +42,12 @@ u_min = -0.5;
 u_max = 0.5;
 rho_value = 5.0;
 
-try
-    prob = TinyMPC();
-    prob.setup(Adyn, Bdyn, Q, R, N, 'rho', rho_value);
-    prob.set_bound_constraints(-Inf, Inf, u_min, u_max);
-    outdir = 'out';
-    if ~exist(outdir, 'dir'), mkdir(outdir); end
-    prob.codegen(outdir);
-    assert(exist(fullfile(outdir, 'CMakeLists.txt'), 'file') == 2, 'Codegen failed: CMakeLists.txt missing');
-    fprintf('test_quadrotor_codegen.m: PASSED\n');
-catch ME
-    if contains(ME.message, 'tinympc_matlab')
-        fprintf('test_quadrotor_codegen.m: SKIPPED (MEX file not compiled)\n');
-    else
-        fprintf('test_quadrotor_codegen.m: ERROR - %s\n', ME.message);
-        rethrow(ME);
-    end
-end
-
-function list_files_recursive(dir_path, prefix)
-    items = dir(dir_path);
-    for i = 1:length(items)
-        if ~strcmp(items(i).name, '.') && ~strcmp(items(i).name, '..')
-            full_path = fullfile(dir_path, items(i).name);
-            if items(i).isdir
-                fprintf('%s%s/\n', prefix, items(i).name);
-                list_files_recursive(full_path, [prefix, '  ']);
-            else
-                fprintf('%s%s\n', prefix, items(i).name);
-            end
-        end
-    end
-end
+assert(exist('tinympc_matlab', 'file') == 3, 'Build the MEX extension before running this test.');
+prob = TinyMPC();
+prob.setup(Adyn, Bdyn, Q, R, N, 'rho', rho_value);
+prob.set_bound_constraints(-Inf, Inf, u_min, u_max);
+outdir = 'out';
+if ~exist(outdir, 'dir'), mkdir(outdir); end
+prob.codegen(outdir);
+assert(exist(fullfile(outdir, 'CMakeLists.txt'), 'file') == 2, 'Codegen failed: CMakeLists.txt missing');
+fprintf('test_quadrotor_codegen.m: PASSED\n');

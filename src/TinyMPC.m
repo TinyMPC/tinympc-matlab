@@ -34,9 +34,10 @@ classdef TinyMPC < handle
             obj.settings.en_state_linear = false;
             obj.settings.en_input_linear = false;
             obj.settings.adaptive_rho = false;
-            obj.settings.adaptive_rho_min = 0.1;
-            obj.settings.adaptive_rho_max = 10.0;
+            obj.settings.adaptive_rho_min = 0;
+            obj.settings.adaptive_rho_max = 0;
             obj.settings.adaptive_rho_enable_clipping = true;
+            obj.settings.adaptive_rho_recache = false;
         end
         
         function setup(obj, A, B, Q, R, N, varargin)
@@ -58,8 +59,8 @@ classdef TinyMPC < handle
             opts = obj.parse_options(struct('rho', 1.0, 'fdyn', [], 'verbose', false, ...
                 'abs_pri_tol', 1e-4, 'abs_dua_tol', 1e-4, 'max_iter', 100, ...
                 'check_termination', 1, 'en_state_bound', false, 'en_input_bound', false, ...
-                'adaptive_rho', false, 'adaptive_rho_min', 0.1, 'adaptive_rho_max', 10.0, ...
-                'adaptive_rho_enable_clipping', true), varargin{:});
+                'adaptive_rho', false, 'adaptive_rho_min', 0, 'adaptive_rho_max', 0, ...
+                'adaptive_rho_enable_clipping', true, 'adaptive_rho_recache', false), varargin{:});
             
             obj.rho = opts.rho;
             
@@ -75,6 +76,7 @@ classdef TinyMPC < handle
             obj.settings.adaptive_rho_min = opts.adaptive_rho_min;
             obj.settings.adaptive_rho_max = opts.adaptive_rho_max;
             obj.settings.adaptive_rho_enable_clipping = opts.adaptive_rho_enable_clipping;
+            obj.settings.adaptive_rho_recache = opts.adaptive_rho_recache;
             
             % Handle fdyn default
             if isempty(opts.fdyn)
@@ -91,12 +93,8 @@ classdef TinyMPC < handle
                 obj.is_setup = true;
                 
                 % Push settings to C++ layer (including adaptive_rho settings)
-                tinympc_matlab('update_settings', obj.settings.abs_pri_tol, obj.settings.abs_dua_tol, ...
-                    obj.settings.max_iter, obj.settings.check_termination, obj.settings.en_state_bound, ...
-                    obj.settings.en_input_bound, obj.settings.en_state_soc, obj.settings.en_input_soc, ...
-                    obj.settings.en_state_linear, obj.settings.en_input_linear, obj.settings.adaptive_rho, ...
-                    obj.settings.adaptive_rho_min, obj.settings.adaptive_rho_max, obj.settings.adaptive_rho_enable_clipping, false);
-                
+                obj.update_settings();
+
                 if opts.verbose, fprintf('TinyMPC solver setup successful (nx=%d, nu=%d, N=%d)\n', obj.nx, obj.nu, obj.N); end
             else
                 error('TinyMPC:SetupFailed', 'Setup failed with status %d', status);
@@ -135,7 +133,8 @@ classdef TinyMPC < handle
                 obj.settings.max_iter, obj.settings.check_termination, obj.settings.en_state_bound, ...
                 obj.settings.en_input_bound, obj.settings.en_state_soc, obj.settings.en_input_soc, ...
                 obj.settings.en_state_linear, obj.settings.en_input_linear, obj.settings.adaptive_rho, ...
-                obj.settings.adaptive_rho_min, obj.settings.adaptive_rho_max, obj.settings.adaptive_rho_enable_clipping, false);
+                obj.settings.adaptive_rho_min, obj.settings.adaptive_rho_max, obj.settings.adaptive_rho_enable_clipping, ...
+                false, obj.settings.adaptive_rho_recache);
         end
         
         function status = solve(obj)

@@ -113,21 +113,21 @@ cmake --build out/build
 
 The example starts with zero initial state and references. Set these inputs again in your application before solving. When upgrading from an earlier version, generate into a fresh folder and compare the control trajectory before deployment. The corrected rho weighting can change the result.
 
-### Adaptive Rho Workflow
+### Adaptive rho
+
+TinyMPC uses fixed rho by default. To enable adaptive rho, pass the option below during setup. The solver computes sensitivities on the first adaptive solve, including in generated code.
 
 ```matlab
-% Setup solver first
 solver = TinyMPC();
 solver.setup(A, B, Q, R, N, 'rho', 1.0, 'adaptive_rho', true);
-
-% Compute sensitivity matrices using built-in numerical differentiation
-[dK, dP, dC1, dC2] = solver.compute_sensitivity_autograd();
-
-% Generate code with sensitivity matrices
-solver.codegen_with_sensitivity('out', dK, dP, dC1, dC2);
+solver.codegen('out');
 ```
 
-See `examples/quadrotor_hover_code_generation.m` for a complete example.
+By default, rho stays between 0.7 and 1.2 times the base rho. For example, a base of 85 gives a range of 59.5 to 102. Set positive `adaptive_rho_min` and `adaptive_rho_max` values to use absolute limits.
+
+The default Taylor update approximates the cache. It can change the controls even when the solver reports convergence. To check the approximation on your problem, add `'adaptive_rho_recache', true` to the setup call and compare the trajectory with exact cache recomputation. Check that `solver.solve()` returns zero before using the trajectory.
+
+If you already have sensitivity matrices, use `codegen_with_sensitivity` as shown in `examples/quadrotor_hover_code_generation.m`.
 
 ## API Reference
 

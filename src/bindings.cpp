@@ -545,8 +545,8 @@ void reset_solver(int nlhs, mxArray* plhs[], int nrhs, const mxArray* prhs[]) {
 
 // Update settings (matches Python PyTinySolver::update_settings)
 void update_settings(int nlhs, mxArray* plhs[], int nrhs, const mxArray* prhs[]) {
-    if (nrhs != 15) {
-        mexErrMsgIdAndTxt("TinyMPC:InvalidInput", "update_settings requires 15 input arguments");
+    if (nrhs != 15 && nrhs != 16) {
+        mexErrMsgIdAndTxt("TinyMPC:InvalidInput", "update_settings requires 15 or 16 input arguments");
     }
     
     if (!g_solver) {
@@ -569,7 +569,9 @@ void update_settings(int nlhs, mxArray* plhs[], int nrhs, const mxArray* prhs[])
     double adaptive_rho_max = mxGetScalar(prhs[12]);
     int adaptive_rho_enable_clipping = (int)mxGetScalar(prhs[13]);
     int verbose = (int)mxGetScalar(prhs[14]);
-    
+    // Older direct MEX callers omit this optional argument.
+    int adaptive_rho_recache = nrhs == 16 ? (int)mxGetScalar(prhs[15]) : 0;
+
     try {
         if (g_solver && g_solver->settings) {
             // Copy settings to the solver's settings (same as Python)
@@ -589,6 +591,7 @@ void update_settings(int nlhs, mxArray* plhs[], int nrhs, const mxArray* prhs[])
             g_solver->settings->adaptive_rho_min = adaptive_rho_min;
             g_solver->settings->adaptive_rho_max = adaptive_rho_max;
             g_solver->settings->adaptive_rho_enable_clipping = adaptive_rho_enable_clipping;
+            g_solver->settings->adaptive_rho_recache = adaptive_rho_recache;
             
             if (verbose) {
                 mexPrintf("Settings updated successfully\n");
